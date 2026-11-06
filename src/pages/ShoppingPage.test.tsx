@@ -143,4 +143,64 @@ describe('shopping list dialogs', () => {
       expect(lists[0].items[0].name).toBe('بصل');
     });
   });
+
+  it('accepts Arabic digits, clears the amount, and keeps decimals', async () => {
+    await createShoppingList('قائمة السوق', [
+      {
+        id: 'item-1',
+        name: 'طماطم',
+        amount: 2,
+        unit: 'حبة',
+        category: 'produce',
+        checked: false,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'قائمة السوق' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'تعديل طماطم' }));
+
+    const amount = screen.getByLabelText('الكمية');
+    expect(amount).toHaveValue('2');
+
+    await user.clear(amount);
+    expect(amount).toHaveValue('');
+    expect(amount).toHaveFocus();
+
+    await user.type(amount, '٢٫٥');
+    expect(amount).toHaveValue('٢٫٥');
+    expect(amount).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'احفظ التعديل' }));
+
+    await waitFor(async () => {
+      const lists = await db.shoppingLists.toArray();
+      expect(lists[0].items[0].amount).toBe(2.5);
+    });
+  });
+
+  it('rejects an invalid amount on save without losing the typed value', async () => {
+    await createShoppingList('قائمة السوق');
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'قائمة السوق' })).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'أضف مكوّن' })[0]);
+
+    const nameInput = screen.getByLabelText(/اسم المكوّن/);
+    await user.type(nameInput, 'طماطم');
+    const amount = screen.getByLabelText('الكمية');
+    await user.type(amount, '1.2.3');
+
+    await user.click(screen.getByRole('button', { name: 'أضف للقائمة' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/الكمية غير صحيحة/);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(amount).toHaveValue('1.2.3');
+    await waitFor(async () => {
+      const lists = await db.shoppingLists.toArray();
+      expect(lists[0].items).toHaveLength(0);
+    });
+  });
 });

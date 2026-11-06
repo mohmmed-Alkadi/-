@@ -70,6 +70,46 @@ export function Select({ className, children, invalid, ...props }: SelectProps) 
   );
 }
 
+export interface NumberInputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'inputMode'> {
+  value: string;
+  onValueChange: (value: string) => void;
+  invalid?: boolean;
+  inputMode?: 'numeric' | 'decimal';
+}
+
+/**
+ * A quantity field that keeps the raw text in state.
+ *
+ * `type="number"` silently rejects or rewrites Arabic/Persian digits and
+ * intermediate values like "1." while the user is still typing. This input
+ * stays a plain text field (with a numeric keyboard on mobile) and the value is
+ * parsed with `parseNumericInput` only when the form is saved.
+ *
+ * `dir="ltr"` is deliberate: numbers are written left-to-right even inside an
+ * RTL page. Without it the browser uses RTL bidi caret movement, where
+ * ArrowLeft at the end of the number does nothing and ArrowRight moves
+ * backwards, which makes mid-string editing feel broken.
+ */
+export function NumberInput({ value, onValueChange, className, invalid, inputMode = 'decimal', ...props }: NumberInputProps) {
+  return (
+    <input
+      type="text"
+      dir="ltr"
+      inputMode={inputMode}
+      value={value}
+      onChange={(event) => onValueChange(event.target.value)}
+      className={cn(
+        'field-base text-end tabular-nums',
+        invalid && 'border-danger focus:border-danger',
+        className,
+      )}
+      aria-invalid={invalid || undefined}
+      {...props}
+    />
+  );
+}
+
 export function LabeledInput({
   label,
   hint,

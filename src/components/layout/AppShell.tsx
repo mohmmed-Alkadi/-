@@ -26,11 +26,11 @@ export function AppShell() {
   const shareWebsite = async () => {
     const result = await shareWebsiteOnWhatsApp();
     if (result === 'opened') {
-      toastSuccess('فتحنا واتساب', 'اختاري المحادثة وأرسلي رابط الموقع، يعطيك العافية.');
+      toastSuccess('فتحنا واتساب', 'اختر المحادثة وأرسل رابط الموقع، يعطيك العافية.');
     } else if (result === 'copied') {
-      toastSuccess('نسخنا رسالة المشاركة', 'افتحي واتساب والصقيها في أي محادثة.');
+      toastSuccess('نسخنا رسالة المشاركة', 'افتح واتساب والصقها في أي محادثة.');
     } else {
-      toastError('ما قدرنا نفتح واتساب', 'جرّبي مرة ثانية أو انسخي رابط الموقع يدوياً.');
+      toastError('ما قدرنا نفتح واتساب', 'جرّب مرة ثانية أو انسخ رابط الموقع يدوياً.');
     }
   };
 
@@ -100,7 +100,7 @@ export function AppShell() {
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-2xl border border-[#B9DCCB] bg-[#E8F5EC] px-4 text-sm font-bold text-[#176B45] transition hover:border-[#8FC9AD] hover:bg-[#DDF0E4] dark:border-[#2F5A45] dark:bg-[#1F352A] dark:text-[#A9E0C2]"
               >
                 <WhatsAppIcon className="h-4 w-4" />
-                شارك الموقع مع خواتك
+                شارك الموقع مع احبابك
               </button>
             </div>
           </div>

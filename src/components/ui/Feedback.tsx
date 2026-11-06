@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { UtensilsCrossed } from 'lucide-react';
 import { cn } from '@/utils/helpers';
 
@@ -18,14 +18,23 @@ export function ImageWithFallback({
   fallbackLabel?: string;
 }) {
   const [failed, setFailed] = useState(false);
+
+  // A new image should always get a fresh chance to load: without this, a
+  // previously broken path kept showing the fallback even after the user picked
+  // a valid cover/photo in the same component.
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const showFallback = !src || failed;
 
   return (
-    <div className={cn('relative overflow-hidden bg-peach/60 dark:bg-elevated', className)}>
+    <div className={cn('relative overflow-hidden bg-peach/60 dark:bg-elevated', className)} data-image-fallback={showFallback || undefined}>
       {showFallback ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[linear-gradient(135deg,#EFD9C6,#F7EADF_45%,#E3E9DA)] text-[#8B6A50] dark:bg-[linear-gradient(135deg,#3A3027,#2B2520_60%,#33392D)] dark:text-[#C8B39E]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[linear-gradient(135deg,#EFD9C6,#F7EADF_45%,#E3E9DA)] px-2 text-[#8B6A50] dark:bg-[linear-gradient(135deg,#3A3027,#2B2520_60%,#33392D)] dark:text-[#C8B39E]">
           <UtensilsCrossed className="h-8 w-8 opacity-70" aria-hidden />
-          <span className="max-w-[80%] text-center text-xs font-medium opacity-80">{fallbackLabel ?? alt}</span>
+          <span className="line-clamp-2 max-w-[90%] text-center text-xs font-semibold opacity-90">{fallbackLabel ?? alt}</span>
+          <span className="text-[0.65rem] font-medium opacity-70">الصورة غير متوفرة</span>
         </div>
       ) : (
         <img

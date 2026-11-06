@@ -30,10 +30,7 @@ export function GlobalSearch() {
   const [query, setQuery] = useState('');
 
   useEffect(() => {
-    if (open) {
-      setQuery('');
-      window.setTimeout(() => inputRef.current?.focus(), 60);
-    }
+    if (open) setQuery('');
   }, [open]);
 
   const results = useMemo(() => globalSearch(query, recipes, sosGuides, substitutions), [query, recipes]);
@@ -49,7 +46,14 @@ export function GlobalSearch() {
   };
 
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} title="ابحث في فزعة أخوك" description="وصفات، حلول مشاكل المطبخ، وبدائل المكونات." size="lg">
+    <Dialog
+      open={open}
+      onClose={() => setOpen(false)}
+      title="ابحث في فزعة أخوك"
+      description="وصفات، حلول مشاكل المطبخ، وبدائل المكونات."
+      size="lg"
+      initialFocusRef={inputRef}
+    >
       <div className="relative">
         <Search className="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
         <input

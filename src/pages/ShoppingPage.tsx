@@ -37,10 +37,11 @@ import { copyText, cn, downloadBlob, uid } from '@/utils/helpers';
 import { formatAmountWithUnit } from '@/utils/arabic';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Field, Select, TextInput } from '@/components/ui/Form';
+import { Field, NumberInput, Select, TextInput } from '@/components/ui/Form';
 import { EmptyState } from '@/components/ui/Feedback';
 import { ProgressBar } from '@/components/ui/Stepper';
 import { Badge } from '@/components/ui/Badge';
+import { parseNumericInput } from '@/utils/arabic';
 
 const UNIT_OPTIONS = Object.values(UNITS)
   .filter((unit) => unit.key !== 'taste')
@@ -67,11 +68,11 @@ function itemToDraft(item: ShoppingItem): ItemDraft {
 }
 
 function draftToItem(draft: ItemDraft, id: string, sourceRecipeId?: string): ShoppingItem {
-  const amount = draft.amount.trim() ? Number(draft.amount) : undefined;
+  const amount = draft.amount.trim() ? parseNumericInput(draft.amount) : null;
   return {
     id,
     name: draft.name.trim(),
-    amount: Number.isFinite(amount) ? amount : undefined,
+    amount: amount ?? undefined,
     unit: draft.unit || undefined,
     category: draft.category,
     checked: false,
@@ -92,6 +93,7 @@ export function ShoppingPage() {
   const [renameValue, setRenameValue] = useState('');
   const [itemOpen, setItemOpen] = useState(false);
   const [itemDraft, setItemDraft] = useState<ItemDraft>(BLANK_ITEM);
+  const [itemAmountError, setItemAmountError] = useState('');
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [filter, setFilter] = useState('');
   const [hideChecked, setHideChecked] = useState(false);
@@ -192,12 +194,14 @@ export function ShoppingPage() {
   const openAddItem = () => {
     setEditingItem(null);
     setItemDraft(BLANK_ITEM);
+    setItemAmountError('');
     setItemOpen(true);
   };
 
   const openEditItem = (item: ShoppingItem) => {
     setEditingItem(item);
     setItemDraft(itemToDraft(item));
+    setItemAmountError('');
     setItemOpen(true);
   };
 
@@ -207,6 +211,12 @@ export function ShoppingPage() {
       toastError('اكتب اسم المكوّن');
       return;
     }
+    const amount = itemDraft.amount.trim() ? parseNumericInput(itemDraft.amount) : null;
+    if (itemDraft.amount.trim() && (amount === null || amount < 0)) {
+      setItemAmountError('الكمية غير صحيحة. اكتب رقماً مثل ٢ أو 2.5، أو اتركها فارغة.');
+      return;
+    }
+    setItemAmountError('');
     setBusy(true);
     try {
       if (editingItem) {
@@ -729,16 +739,17 @@ export function ShoppingPage() {
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="الكمية" htmlFor="item-amount">
-              <TextInput
+            <Field label="الكمية" htmlFor="item-amount" error={itemAmountError}>
+              <NumberInput
                 id="item-amount"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
                 value={itemDraft.amount}
-                onChange={(event) => setItemDraft((draft) => ({ ...draft, amount: event.target.value }))}
+                onValueChange={(amount) => {
+                  setItemDraft((draft) => ({ ...draft, amount }));
+                  if (itemAmountError) setItemAmountError('');
+                }}
+                invalid={Boolean(itemAmountError)}
                 placeholder="2"
+                inputMode="decimal"
               />
             </Field>
             <Field label="الوحدة" htmlFor="item-unit">

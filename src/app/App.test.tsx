@@ -16,6 +16,7 @@ describe('app smoke test', () => {
 
     expect(await screen.findByRole('heading', { name: /لا تشيلي همّ المطبخ/ })).toBeInTheDocument();
     expect(screen.getByText(/فزعة أخوك ©/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'شارك الموقع مع احبابك' })).toBeInTheDocument();
   });
 
   it('renders the not-found page for unknown routes', async () => {

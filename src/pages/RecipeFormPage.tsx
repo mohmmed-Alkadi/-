@@ -19,12 +19,12 @@ import { CATEGORIES, CUISINES, DIETARY_TAGS, DIFFICULTY_LABELS, OCCASIONS } from
 import { SAMPLE_IMAGES } from '@/app/navigation';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Field, Select, TextArea, TextInput } from '@/components/ui/Form';
+import { Field, NumberInput, Select, TextArea, TextInput } from '@/components/ui/Form';
 import { ImageWithFallback, EmptyState } from '@/components/ui/Feedback';
 import { createRecipe, saveRecipe } from '@/services/repository';
 import { toastError, toastSuccess } from '@/store/feedbackStore';
 import { resizeImageFile } from '@/utils/image';
-import { toWesternDigits } from '@/utils/arabic';
+import { parseNumericInput } from '@/utils/arabic';
 import { cn, nowIso, uid } from '@/utils/helpers';
 import type { RecipeSource } from '@/types';
 
@@ -47,10 +47,6 @@ interface StepDraft {
 
 const BLANK_INGREDIENT = (): IngredientDraft => ({ id: uid('ing'), name: '', amount: '', unit: '', note: '', optional: false, group: '' });
 const BLANK_STEP = (): StepDraft => ({ id: uid('step'), text: '', timerMinutes: '', tip: '' });
-
-function numberFromInput(value: string): number {
-  return Number(toWesternDigits(value).replace(',', '.').trim());
-}
 
 export function RecipeFormPage() {
   const { id } = useParams();
@@ -201,9 +197,29 @@ export function RecipeFormPage() {
     const next: Record<string, string> = {};
     if (!title.trim()) next.title = 'اكتب اسم الوصفة.';
     if (!description.trim()) next.description = 'اكتب وصفاً قصيراً للوصفة.';
-    if (!Number.isFinite(numberFromInput(prepMinutes)) || numberFromInput(prepMinutes) < 0) next.prep = 'وقت التحضير غير صحيح.';
-    if (!Number.isFinite(numberFromInput(cookMinutes)) || numberFromInput(cookMinutes) < 0) next.cook = 'وقت الطبخ غير صحيح.';
-    if (!Number.isFinite(numberFromInput(servings)) || numberFromInput(servings) < 1) next.servings = 'عدد الأفراد لازم يكون ١ أو أكثر.';
+
+    const prep = parseNumericInput(prepMinutes);
+    if (prep === null || prep < 0) next.prep = 'وقت التحضير غير صحيح. اكتب رقماً مثل ١٥ أو 15.';
+    const cook = parseNumericInput(cookMinutes);
+    if (cook === null || cook < 0) next.cook = 'وقت الطبخ غير صحيح. اكتب رقماً مثل ٣٠ أو 30.';
+    const servingCount = parseNumericInput(servings);
+    if (servingCount === null || servingCount < 1) next.servings = 'عدد الأفراد لازم يكون ١ أو أكثر.';
+
+    ingredients.forEach((item) => {
+      if (!item.amount.trim()) return;
+      const amount = parseNumericInput(item.amount);
+      if (amount === null || amount < 0) {
+        next[`ingredient-${item.id}`] = 'الكمية غير صحيحة. اكتب رقماً مثل ٢ أو 2.5، أو اتركها فارغة.';
+      }
+    });
+    steps.forEach((item) => {
+      if (!item.timerMinutes.trim()) return;
+      const timer = parseNumericInput(item.timerMinutes);
+      if (timer === null || timer < 0) {
+        next[`step-${item.id}`] = 'المؤقت غير صحيح. اكتب عدد دقائق صحيحاً، أو اتركه فارغاً.';
+      }
+    });
+
     if (!ingredients.some((item) => item.name.trim())) next.ingredients = 'أضف مكوّناً واحداً على الأقل.';
     if (!steps.some((item) => item.text.trim())) next.steps = 'أضف خطوة طبخ واحدة على الأقل.';
     setErrors(next);
@@ -224,7 +240,7 @@ export function RecipeFormPage() {
         .map((item) => ({
           id: item.id,
           name: item.name.trim(),
-          amount: item.amount.trim() ? numberFromInput(item.amount) : undefined,
+          amount: item.amount.trim() ? parseNumericInput(item.amount) ?? undefined : undefined,
           unit: item.unit.trim() || undefined,
           note: item.note.trim() || undefined,
           optional: item.optional || undefined,
@@ -232,12 +248,15 @@ export function RecipeFormPage() {
         }));
       const cleanSteps: RecipeStep[] = steps
         .filter((item) => item.text.trim())
-        .map((item) => ({
-          id: item.id,
-          text: item.text.trim(),
-          timerMinutes: item.timerMinutes.trim() && numberFromInput(item.timerMinutes) > 0 ? numberFromInput(item.timerMinutes) : undefined,
-          tip: item.tip.trim() || undefined,
-        }));
+        .map((item) => {
+          const timerMinutes = item.timerMinutes.trim() ? parseNumericInput(item.timerMinutes) : null;
+          return {
+            id: item.id,
+            text: item.text.trim(),
+            timerMinutes: timerMinutes !== null && timerMinutes > 0 ? timerMinutes : undefined,
+            tip: item.tip.trim() || undefined,
+          };
+        });
       const source: RecipeSource | undefined = sourceName.trim()
         ? { name: sourceName.trim(), url: sourceUrl.trim() || undefined, note: sourceNote.trim() || undefined }
         : undefined;
@@ -248,9 +267,9 @@ export function RecipeFormPage() {
         category,
         cuisine: cuisine || undefined,
         image: image || '/images/kitchen.jpg',
-        prepMinutes: Math.max(0, Math.round(numberFromInput(prepMinutes) || 0)),
-        cookMinutes: Math.max(0, Math.round(numberFromInput(cookMinutes) || 0)),
-        servings: Math.max(1, Math.round(numberFromInput(servings) || 1)),
+        prepMinutes: Math.max(0, Math.round(parseNumericInput(prepMinutes) ?? 0)),
+        cookMinutes: Math.max(0, Math.round(parseNumericInput(cookMinutes) ?? 0)),
+        servings: Math.max(1, Math.round(parseNumericInput(servings) ?? 1)),
         difficulty,
         ingredients: cleanIngredients,
         steps: cleanSteps,
@@ -365,33 +384,29 @@ export function RecipeFormPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="وقت التحضير (دقيقة)" htmlFor="prep" error={errors.prep}>
-                <TextInput
+                <NumberInput
                   id="prep"
-                  type="number"
-                  min={0}
                   value={prepMinutes}
-                  onChange={(event) => setPrepMinutes(event.target.value)}
+                  onValueChange={setPrepMinutes}
+                  inputMode="numeric"
                   invalid={Boolean(errors.prep)}
                 />
               </Field>
               <Field label="وقت الطبخ (دقيقة)" htmlFor="cook" error={errors.cook}>
-                <TextInput
+                <NumberInput
                   id="cook"
-                  type="number"
-                  min={0}
                   value={cookMinutes}
-                  onChange={(event) => setCookMinutes(event.target.value)}
+                  onValueChange={setCookMinutes}
+                  inputMode="numeric"
                   invalid={Boolean(errors.cook)}
                 />
               </Field>
               <Field label="عدد الأفراد" htmlFor="servings" error={errors.servings}>
-                <TextInput
+                <NumberInput
                   id="servings"
-                  type="number"
-                  min={1}
-                  max={99}
                   value={servings}
-                  onChange={(event) => setServings(event.target.value)}
+                  onValueChange={setServings}
+                  inputMode="numeric"
                   invalid={Boolean(errors.servings)}
                 />
               </Field>
@@ -468,13 +483,24 @@ export function RecipeFormPage() {
                     placeholder="اسم المكوّن"
                     aria-label={`اسم المكوّن ${index + 1}`}
                   />
-                  <TextInput
-                    value={ingredient.amount}
-                    onChange={(event) => updateIngredient(index, { amount: event.target.value })}
-                    placeholder="الكمية"
-                    inputMode="decimal"
-                    aria-label={`كمية المكوّن ${index + 1}`}
-                  />
+                  <div className="space-y-1">
+                    <NumberInput
+                      value={ingredient.amount}
+                      onValueChange={(amount) => updateIngredient(index, { amount })}
+                      placeholder="الكمية"
+                      inputMode="decimal"
+                      aria-label={`كمية المكوّن ${index + 1}`}
+                      invalid={Boolean(errors[`ingredient-${ingredient.id}`])}
+                      aria-describedby={
+                        errors[`ingredient-${ingredient.id}`] ? `ingredient-amount-error-${ingredient.id}` : undefined
+                      }
+                    />
+                    {errors[`ingredient-${ingredient.id}`] && (
+                      <p id={`ingredient-amount-error-${ingredient.id}`} className="text-xs font-medium text-danger" role="alert">
+                        {errors[`ingredient-${ingredient.id}`]}
+                      </p>
+                    )}
+                  </div>
                   <TextInput
                     value={ingredient.unit}
                     onChange={(event) => updateIngredient(index, { unit: event.target.value })}
@@ -578,14 +604,22 @@ export function RecipeFormPage() {
                       aria-label={`نص الخطوة ${index + 1}`}
                     />
                     <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
-                      <TextInput
-                        type="number"
-                        min={0}
-                        value={step.timerMinutes}
-                        onChange={(event) => updateStep(index, { timerMinutes: event.target.value })}
-                        placeholder="مؤقت (دقيقة)"
-                        aria-label={`مؤقت الخطوة ${index + 1}`}
-                      />
+                      <div className="space-y-1">
+                        <NumberInput
+                          value={step.timerMinutes}
+                          onValueChange={(timerMinutes) => updateStep(index, { timerMinutes })}
+                          placeholder="مؤقت (دقيقة)"
+                          inputMode="numeric"
+                          aria-label={`مؤقت الخطوة ${index + 1}`}
+                          invalid={Boolean(errors[`step-${step.id}`])}
+                          aria-describedby={errors[`step-${step.id}`] ? `step-timer-error-${step.id}` : undefined}
+                        />
+                        {errors[`step-${step.id}`] && (
+                          <p id={`step-timer-error-${step.id}`} className="text-xs font-medium text-danger" role="alert">
+                            {errors[`step-${step.id}`]}
+                          </p>
+                        )}
+                      </div>
                       <TextInput
                         value={step.tip}
                         onChange={(event) => updateStep(index, { tip: event.target.value })}

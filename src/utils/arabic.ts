@@ -3,13 +3,35 @@
 const DIACRITICS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
 export function toWesternDigits(value: string): string {
-  return value.replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)));
+  return value
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)));
 }
 
 export function toArabicDigits(value: string | number): string {
   return String(value).replace(/[0-9]/g, (d) => ARABIC_DIGITS[Number(d)]);
+}
+
+/**
+ * Parses a human-typed cooking quantity without forcing the input itself to be
+ * numeric. Accepts Western and Arabic (Indic + Persian) digits, a comma or the
+ * Arabic decimal separator, and returns null for empty or invalid text so the
+ * form can keep the raw text while the user is still editing.
+ *
+ * Examples: "٢٫٥" -> 2.5, "1,5" -> 1.5, "-3" -> -3, "" -> null, "1.2.3" -> null.
+ */
+export function parseNumericInput(value: string): number | null {
+  const cleaned = toWesternDigits(value)
+    .replace(/[٫,]/g, '.')
+    .replace(/[٬\s]/g, '')
+    .trim();
+  if (!cleaned) return null;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return null;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**

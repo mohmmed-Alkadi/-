@@ -16,10 +16,9 @@ import { substitutions } from '@/data/substitutions';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/Feedback';
-import { Field, Select, TextInput } from '@/components/ui/Form';
+import { Field, NumberInput, Select, TextInput } from '@/components/ui/Form';
 import { Tabs } from '@/components/ui/Tabs';
-import { formatQuantity, toWesternDigits } from '@/utils/arabic';
-import { normalizeArabic } from '@/utils/arabic';
+import { formatQuantity, normalizeArabic, parseNumericInput } from '@/utils/arabic';
 import { getDensity, UNITS, type UnitKey } from '@/utils/units';
 import { convertUnits } from '@/utils/units';
 import { cn } from '@/utils/helpers';
@@ -45,10 +44,7 @@ const QUICK_CONVERSIONS: { label: string; amount: number; from: UnitKey; to: Uni
 ];
 
 function parseAmount(value: string): number | null {
-  const cleaned = toWesternDigits(value).replace(',', '.').trim();
-  if (!cleaned) return null;
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : null;
+  return parseNumericInput(value);
 }
 
 function unitOptions() {
@@ -180,12 +176,12 @@ export function CalculatorPage() {
 
             <div className="mt-4 space-y-4">
               <Field label="الكمية" htmlFor="calc-amount">
-                <TextInput
+                <NumberInput
                   id="calc-amount"
                   value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
+                  onValueChange={setAmount}
                   inputMode="decimal"
-                  placeholder="مثلاً: 1.5"
+                  placeholder="1.5"
                   className="text-lg font-bold"
                 />
               </Field>

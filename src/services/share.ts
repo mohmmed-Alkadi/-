@@ -19,7 +19,7 @@ export function getWhatsAppUrl(message: string): string {
 }
 
 export function buildRecipeShareText(recipe: Recipe): string {
-  const intro = 'يا خواتي، شوفن الوصفة الحلوة هذي من فزعة أخوك 🌸';
+  const intro = 'يا احبابي، شوفوا الوصفة الحلوة هذي من فزعة أخوك 🌸';
   const appUrl = getAppUrl();
 
   if (recipe.isSample) {
@@ -42,14 +42,14 @@ export function buildRecipeShareText(recipe: Recipe): string {
     ingredients.join('\n'),
     'الخطوات:',
     steps.join('\n'),
-    'هذي وصفة خاصة محفوظة عندي على جوالي، مو رابط عام. تقدرن تجربن فزعة أخوك وتضيفن وصفاتكن:',
+    'هذي وصفة خاصة محفوظة عندي على جوالي، مو رابط عام. تقدرون تجربون فزعة أخوك وتضيفون وصفاتكم:',
     appUrl,
   ].join('\n\n');
 }
 
 export function buildWebsiteShareText(): string {
   return [
-    'يا أهلا بخواتي، هذا موقع فزعة أخوك، عملته عشان يساعدكن في الطبخ والحلويات. فيه وصفات ومؤقتات وحلول للمطبخ. جربنه وقولن لي رأيكن بالصدق 🌸',
+    'يا أهلا باحبابي، هذا موقع فزعة أخوك، عملته عشان يساعدكم في الطبخ والحلويات. فيه وصفات ومؤقتات وحلول للمطبخ. جربوه وقولوا لي رأيكم بالصدق 🌸',
     getAppUrl(),
   ].join('\n\n');
 }

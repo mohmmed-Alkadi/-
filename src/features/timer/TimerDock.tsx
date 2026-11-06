@@ -4,10 +4,11 @@ import { Bell, Pause, Play, Plus, RotateCcw, Timer, Trash2, X } from 'lucide-rea
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/Stepper';
-import { TextInput } from '@/components/ui/Form';
+import { NumberInput, TextInput } from '@/components/ui/Form';
 import { useTimers, formatTimerDisplay } from '@/features/timer/TimerProvider';
 import { useUiStore } from '@/store/uiStore';
 import { useToastStore } from '@/store/feedbackStore';
+import { parseNumericInput } from '@/utils/arabic';
 import { cn } from '@/utils/helpers';
 import type { PersistentTimer } from '@/types';
 
@@ -95,8 +96,21 @@ function TimerPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
       push({ title: 'حدد مدة صحيحة للمؤقت', tone: 'warning' });
       return;
     }
+    if (durationMinutes > 600) {
+      push({ title: 'أقصى مدة للمؤقت ٦٠٠ دقيقة', tone: 'warning' });
+      return;
+    }
     createTimer({ name: name.trim() || `مؤقت ${durationMinutes} دقيقة`, durationSeconds: Math.round(durationMinutes * 60) });
     setName('');
+  };
+
+  const addTypedTimer = () => {
+    const parsed = parseNumericInput(minutes);
+    if (parsed === null) {
+      push({ title: 'اكتب عدد الدقائق بالأرقام', description: 'تقدر تستخدم الأرقام العربية مثل ٢٥ أو الإنجليزية مثل 25.', tone: 'warning' });
+      return;
+    }
+    addTimer(parsed);
   };
 
   return (
@@ -129,20 +143,17 @@ function TimerPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
             className="min-h-11 flex-1 py-2"
           />
           <div className="flex w-24 items-center gap-1">
-            <TextInput
-              type="number"
+            <NumberInput
               inputMode="numeric"
-              min={1}
-              max={600}
               value={minutes}
-              onChange={(event) => setMinutes(event.target.value)}
+              onValueChange={setMinutes}
               aria-label="عدد الدقائق"
-              className="min-h-11 py-2 text-center tabular-nums"
+              className="min-h-11 py-2"
             />
           </div>
           <Button
             size="sm"
-            onClick={() => addTimer(Number(minutes))}
+            onClick={addTypedTimer}
             className="shrink-0"
             icon={<Plus className="h-4 w-4" />}
           >
