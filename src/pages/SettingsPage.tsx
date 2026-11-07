@@ -33,8 +33,7 @@ import {
   Volume2,
   Waves,
 } from 'lucide-react';
-import { useSettingsStore } from '@/store/settingsStore';
-import {
+import { useSettingsStore } from '@/store/settingsStore';import {
   useCollections,
   useJournalEntries,
   useMealPlans,
@@ -44,6 +43,13 @@ import {
 import { useDocumentTitle } from '@/hooks/useEnvironment';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import { useTimers } from '@/features/timer/TimerProvider';
+import { SPEECH_LANGUAGES } from '@/features/voice-assistant/useSpeech';
+import {
+  isAudioMuted,
+  isAudioSupported,
+  playPreviewChime,
+  setAudioMuted,
+} from '@/services/audio';
 import { clearAllData } from '@/database/db';
 import {
   countBackup,
@@ -61,7 +67,7 @@ import { confirmDialog, toast, toastError, toastInfo, toastSuccess } from '@/sto
 import { downloadBlob, toDateKey, cn } from '@/utils/helpers';
 import { normalizeArabic } from '@/utils/arabic';
 import { Button } from '@/components/ui/Button';
-import { TextInput } from '@/components/ui/Form';
+import { Select, TextInput } from '@/components/ui/Form';
 import { Stepper } from '@/components/ui/Stepper';
 import { Tabs } from '@/components/ui/Tabs';
 import { Badge } from '@/components/ui/Badge';
@@ -195,6 +201,12 @@ export function SettingsPage() {
   const onboarded = useSettingsStore((state) => state.onboarded);
   const resetPreferences = useSettingsStore((state) => state.resetPreferences);
   const applyPreferences = useSettingsStore((state) => state.applyPreferences);
+  const speechLanguage = useSettingsStore((state) => state.speechLanguage);
+  const setSpeechLanguage = useSettingsStore((state) => state.setSpeechLanguage);
+  const speechRate = useSettingsStore((state) => state.speechRate);
+  const setSpeechRate = useSettingsStore((state) => state.setSpeechRate);
+  const speechVoice = useSettingsStore((state) => state.speechVoice);
+  const setSpeechVoice = useSettingsStore((state) => state.setSpeechVoice);
 
   const recipes = useRecipes();
   const journal = useJournalEntries();
@@ -213,6 +225,32 @@ export function SettingsPage() {
   const [clearingData, setClearingData] = useState(false);
   const [sampleQuery, setSampleQuery] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [ttsVoices, setTtsVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const [effectsMuted, setEffectsMutedState] = useState(false);
+  const [audioSupported, setAudioSupported] = useState(false);
+  const [sttSupported, setSttSupported] = useState(false);
+
+  useEffect(() => {
+    setEffectsMutedState(isAudioMuted());
+    setAudioSupported(isAudioSupported());
+    const win = window as unknown as {
+      SpeechRecognition?: unknown;
+      webkitSpeechRecognition?: unknown;
+    };
+    setSttSupported(Boolean(win.SpeechRecognition ?? win.webkitSpeechRecognition));
+  }, []);
+
+  // Voice lists load asynchronously in Chrome/Edge; listen for `voiceschanged`.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    setTtsSupported(true);
+    const synth = window.speechSynthesis;
+    const load = () => setTtsVoices(synth.getVoices());
+    load();
+    synth.addEventListener?.('voiceschanged', load);
+    return () => synth.removeEventListener?.('voiceschanged', load);
+  }, []);
 
   const familyRecipes = useMemo(() => recipes.filter((recipe) => !recipe.isSample), [recipes]);
 
@@ -249,6 +287,9 @@ export function SettingsPage() {
     recentlyViewed,
     pantry,
     onboarded,
+    speechLanguage,
+    speechRate,
+    speechVoice,
   });
 
   const handleExport = async () => {
@@ -497,6 +538,111 @@ export function SettingsPage() {
               <p className="mt-2 text-[0.65rem] leading-relaxed text-muted">
                 إذا كانت مرفوضة، افتح إعدادات الموقع في المتصفح واسمح بالإشعارات. التطبيق لا يرسل أي إشعارات تسويقية.
               </p>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            icon={<Volume2 className="h-5 w-5" />}
+            title="الصوت والقراءة"
+            description="كتم أصوات الواجهة، وضبط لغة الإملاء وسرعة القراءة الصوتية. نغمة المؤقت تبقى تعمل حتى لو كتمت أصوات الواجهة."
+          >
+            <ToggleRow
+              icon={<Volume2 className="h-4 w-4" />}
+              title="كتم أصوات الواجهة"
+              description="يوقف نغمات الأزرار والمعاينة فقط. تنبيه المؤقت ضروري ويظل مسموعاً."
+              checked={effectsMuted}
+              onChange={(value) => {
+                setAudioMuted(value);
+                setEffectsMutedState(value);
+              }}
+              disabled={!audioSupported}
+            />
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-elevated/35 px-3.5 py-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!audioSupported || effectsMuted}
+                onClick={() => {
+                  const played = playPreviewChime();
+                  if (played) toastSuccess('نغمة المعاينة', 'هذا مستوى الصوت التقريبي.');
+                  else toastInfo('ما قدرنا تشغيل الصوت', 'تأكد أن المتصفح يسمح بالصوت.');
+                }}
+                icon={<Volume2 className="h-3.5 w-3.5" />}
+              >
+                جرّب نغمة
+              </Button>
+              <p className="text-[0.7rem] text-muted">
+                {!audioSupported
+                  ? 'متصفحك ما يدعم Web Audio، فما فيه نغمات.'
+                  : effectsMuted
+                    ? 'أصوات الواجهة مكتومة حالياً.'
+                    : 'الصوت يشتغل بعد أول لمسة على الصفحة حسب سياسة المتصفح.'}
+              </p>
+            </div>
+
+            <div className="grid gap-3 rounded-2xl border border-line bg-elevated/35 p-3.5 sm:grid-cols-2">
+              <div>
+                <label htmlFor="speech-language" className="mb-1.5 block text-sm font-bold">
+                  لغة الإملاء والقراءة
+                </label>
+                <Select
+                  id="speech-language"
+                  value={speechLanguage}
+                  onChange={(event) => setSpeechLanguage(event.target.value)}
+                >
+                  {SPEECH_LANGUAGES.map((language) => (
+                    <option key={language.value} value={language.value}>
+                      {language.label}
+                    </option>
+                  ))}
+                </Select>
+                <p className="mt-1 text-[0.65rem] leading-relaxed text-muted">
+                  {sttSupported
+                    ? 'الإملاء الصوتي متاح في هذا المتصفح، ويحتاج اتصالاً بالإنترنت في أغلب المتصفحات.'
+                    : 'الإملاء الصوتي غير مدعوم في هذا المتصفح؛ الكتابة اليدوية تعمل كالمعتاد.'}
+                </p>
+              </div>
+              <div>
+                <label htmlFor="speech-rate" className="mb-1.5 block text-sm font-bold">
+                  سرعة القراءة: {speechRate.toFixed(2)}×
+                </label>
+                <input
+                  id="speech-rate"
+                  type="range"
+                  min={0.5}
+                  max={1.5}
+                  step={0.05}
+                  value={speechRate}
+                  onChange={(event) => setSpeechRate(Number(event.target.value))}
+                  className="w-full accent-brand"
+                />
+                <p className="mt-1 text-[0.65rem] text-muted">من ٠٫٥× (بطيء) إلى ١٫٥× (سريع).</p>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="speech-voice" className="mb-1.5 block text-sm font-bold">
+                  صوت القراءة
+                </label>
+                <Select
+                  id="speech-voice"
+                  value={speechVoice}
+                  onChange={(event) => setSpeechVoice(event.target.value)}
+                  disabled={!ttsSupported}
+                >
+                  <option value="">
+                    {ttsSupported ? 'تلقائي — أفضل صوت للغة المختارة' : 'القراءة الصوتية غير مدعومة'}
+                  </option>
+                  {ttsVoices.map((voice) => (
+                    <option key={`${voice.name}-${voice.lang}`} value={voice.name}>
+                      {voice.name} — {voice.lang}
+                    </option>
+                  ))}
+                </Select>
+                <p className="mt-1 text-[0.65rem] leading-relaxed text-muted">
+                  {ttsSupported
+                    ? 'الأصوات تأتي من نظام جهازك وتختلف بين المتصفحات. إذا ما سمعت صوتاً، جرّب صوتاً آخر أو ثبّت حزمة اللغة من إعدادات النظام.'
+                    : 'القراءة الصوتية غير مدعومة في هذا المتصفح. باقي الميزات تعمل بدونها.'}
+                </p>
+              </div>
             </div>
           </SettingsSection>
 

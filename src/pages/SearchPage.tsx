@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRecipes } from '@/hooks/useLibrary';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDocumentTitle } from '@/hooks/useEnvironment';
 import { POPULAR_SEARCHES } from '@/data/recipes';
 import { sosGuides } from '@/data/sos';
@@ -20,7 +21,7 @@ import { CATEGORY_MAP, CATEGORIES, TIME_FILTERS } from '@/data/categories';
 import { globalSearch } from '@/utils/search';
 import { Button } from '@/components/ui/Button';
 import { Select, TextInput } from '@/components/ui/Form';
-import { EmptyState } from '@/components/ui/Feedback';
+import { EmptyState, ImageWithFallback } from '@/components/ui/Feedback';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs } from '@/components/ui/Tabs';
 import { formatDurationShort } from '@/utils/arabic';
@@ -64,7 +65,7 @@ export function SearchPage() {
   const recipes = useRecipes();
   const urlQuery = params.get('q') ?? '';
   const [query, setQuery] = useState(urlQuery);
-  const deferredQuery = useDeferredValue(query);
+  const debouncedQuery = useDebouncedValue(query, 220);
 
   useEffect(() => {
     setQuery(urlQuery);
@@ -90,8 +91,8 @@ export function SearchPage() {
   };
 
   const allResults = useMemo(
-    () => globalSearch(deferredQuery, recipes, sosGuides, substitutions, 80),
-    [deferredQuery, recipes],
+    () => globalSearch(debouncedQuery, recipes, sosGuides, substitutions, 80),
+    [debouncedQuery, recipes],
   );
 
   const recipeMap = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe])), [recipes]);
@@ -121,7 +122,7 @@ export function SearchPage() {
   );
 
   const hasFilters = category !== 'all' || maxTime > 0;
-  const ready = deferredQuery.trim().length >= 2;
+  const ready = debouncedQuery.trim().length >= 2;
 
   const clearFilters = () => {
     const next = new URLSearchParams(params);
@@ -334,8 +335,8 @@ export function SearchPage() {
 
           <div className="mt-4 flex items-center justify-between gap-2">
             <p className="text-sm text-muted">
-              <span className="font-bold text-ink">{results.length}</span> نتيجة لـ «{deferredQuery.trim()}»
-              {query !== urlQuery && <span className="ms-1 text-[0.7rem]">(جاري التحديث…)</span>}
+              <span className="font-bold text-ink">{results.length}</span> نتيجة لـ «{debouncedQuery.trim()}»
+              {query !== debouncedQuery && <span className="ms-1 text-[0.7rem]">(جاري التحديث…)</span>}
             </p>
             {(query || params.size > 0) && (
               <button type="button" onClick={clearAll} className="text-xs font-bold text-brand">
@@ -356,8 +357,17 @@ export function SearchPage() {
                       to={result.href}
                       className="group flex h-full gap-3 rounded-2xl border border-line bg-surface p-3.5 text-start shadow-soft transition hover:-translate-y-0.5 hover:border-caramel"
                     >
-                      <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-2xl', meta.tint)}>
-                        <Icon className="h-5 w-5" />
+                      <span className={cn('grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl', meta.tint)}>
+                        {recipe?.image ? (
+                          <ImageWithFallback
+                            src={recipe.image}
+                            alt={recipe.title}
+                            className="h-11 w-11"
+                            fallbackLabel=""
+                          />
+                        ) : (
+                          <Icon className="h-5 w-5" />
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">

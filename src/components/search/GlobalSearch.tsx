@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, CornerDownLeft, LifeBuoy, Search, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeftRight, CornerDownLeft, LifeBuoy, Search, UtensilsCrossed, X } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { ImageWithFallback } from '@/components/ui/Feedback';
 import { useUiStore } from '@/store/uiStore';
 import { useRecipes } from '@/hooks/useLibrary';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { globalSearch } from '@/utils/search';
 import { sosGuides } from '@/data/sos';
 import { substitutions } from '@/data/substitutions';
@@ -28,12 +30,16 @@ export function GlobalSearch() {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 180);
 
   useEffect(() => {
     if (open) setQuery('');
   }, [open]);
 
-  const results = useMemo(() => globalSearch(query, recipes, sosGuides, substitutions), [query, recipes]);
+  const results = useMemo(
+    () => globalSearch(debouncedQuery, recipes, sosGuides, substitutions),
+    [debouncedQuery, recipes],
+  );
   const grouped = useMemo(() => {
     const groups: Record<SearchResult['type'], SearchResult[]> = { recipe: [], sos: [], substitution: [] };
     for (const result of results) groups[result.type].push(result);
@@ -64,10 +70,29 @@ export function GlobalSearch() {
             if (event.key === 'Enter' && results[0]) go(results[0].href);
           }}
           placeholder="مثلاً: كيك هبط، بديل الزبدة، كبسة…"
-          className="field-base ps-11"
+          className="field-base ps-11 pe-11"
           aria-label="نص البحث"
         />
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
+            className="absolute end-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-peach/60 dark:hover:bg-elevated"
+            aria-label="مسح البحث"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        )}
       </div>
+
+      {query !== debouncedQuery && query.trim().length >= 2 && (
+        <p className="mt-2 text-xs text-muted" aria-live="polite">
+          يبحث…
+        </p>
+      )}
 
       {query.trim().length < 2 ? (
         <div className="mt-5">
@@ -142,8 +167,17 @@ export function GlobalSearch() {
                       onClick={() => go(result.href)}
                       className="group flex w-full items-center gap-3 rounded-xl p-2 text-start transition hover:bg-peach/40 dark:hover:bg-elevated"
                     >
-                      <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl', meta.tint)}>
-                        <meta.icon className="h-4 w-4" />
+                      <span className={cn('grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl', meta.tint)}>
+                        {result.type === 'recipe' && result.image ? (
+                          <ImageWithFallback
+                            src={result.image}
+                            alt={result.title}
+                            className="h-10 w-10"
+                            fallbackLabel=""
+                          />
+                        ) : (
+                          <meta.icon className="h-4 w-4" />
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold">{result.title}</span>

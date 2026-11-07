@@ -14,6 +14,9 @@ const DEFAULT_PREFERENCES: Preferences = {
   recentlyViewed: [],
   pantry: [],
   onboarded: false,
+  speechLanguage: 'ar-SA',
+  speechRate: 0.92,
+  speechVoice: '',
 };
 
 interface SettingsStore extends Preferences {
@@ -31,6 +34,9 @@ interface SettingsStore extends Preferences {
   removePantryItem: (item: string) => void;
   recordRecipeView: (id: string) => void;
   setOnboarded: (value: boolean) => void;
+  setSpeechLanguage: (value: string) => void;
+  setSpeechRate: (value: number) => void;
+  setSpeechVoice: (value: string) => void;
   resetPreferences: () => void;
   applyPreferences: (prefs: Partial<Preferences>) => void;
 }
@@ -62,6 +68,9 @@ export const useSettingsStore = create<SettingsStore>()(
       recordRecipeView: (id) =>
         set((state) => ({ recentlyViewed: unique([id, ...state.recentlyViewed.filter((r) => r !== id)]).slice(0, 12) })),
       setOnboarded: (onboarded) => set({ onboarded }),
+      setSpeechLanguage: (speechLanguage) => set({ speechLanguage: speechLanguage || 'ar-SA' }),
+      setSpeechRate: (speechRate) => set({ speechRate: Math.min(1.5, Math.max(0.5, speechRate)) }),
+      setSpeechVoice: (speechVoice) => set({ speechVoice }),
       resetPreferences: () => set({ ...DEFAULT_PREFERENCES, hideSampleRecipes: [], recentlyViewed: [], pantry: [] }),
       applyPreferences: (prefs) => set((state) => ({ ...state, ...prefs })),
     }),
@@ -80,6 +89,9 @@ export const useSettingsStore = create<SettingsStore>()(
         recentlyViewed: state.recentlyViewed,
         pantry: state.pantry,
         onboarded: state.onboarded,
+        speechLanguage: state.speechLanguage,
+        speechRate: state.speechRate,
+        speechVoice: state.speechVoice,
       }),
       merge: (persisted, current) => ({
         ...current,

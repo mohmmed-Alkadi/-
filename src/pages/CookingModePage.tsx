@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock3,
   Flame,
+  Loader2,
   Mic,
   MicOff,
   Pause,
@@ -26,6 +27,7 @@ import { useTimers, formatTimerDisplay } from '@/features/timer/TimerProvider';
 import { useSpeechRecognition, useSpeechSynthesis } from '@/features/voice-assistant/useSpeech';
 import { parseVoiceCommand, VOICE_COMMAND_EXAMPLES, type VoiceAction } from '@/features/voice-assistant/voiceCommands';
 import { useWakeLock } from '@/hooks/useWakeLock';
+import { stopAllAudio } from '@/services/audio';
 import { clearProgress, saveProgress, addJournalEntry } from '@/services/repository';
 import { toastError, toastInfo, toastSuccess, toastWarning } from '@/store/feedbackStore';
 import { Button } from '@/components/ui/Button';
@@ -33,6 +35,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { ProgressBar } from '@/components/ui/Stepper';
 import { StarRating } from '@/components/ui/StarRating';
 import { ImageWithFallback, EmptyState } from '@/components/ui/Feedback';
+import { SpeechPanel } from '@/components/voice/SpeechControls';
 import { formatAmountWithUnit, formatMinutes } from '@/utils/arabic';
 import { cn, nowIso, toDateKey } from '@/utils/helpers';
 
@@ -42,12 +45,14 @@ export function CookingModePage() {
   const { recipe, loading } = useRecipe(id);
   const savedProgress = useProgress(id);
   const { timers, createTimer, start, pause, complete, remove, runningCount } = useTimers();
-  const { speak, stop: stopSpeaking, speaking, supported: ttsSupported } = useSpeechSynthesis();
+  const speech = useSpeechSynthesis();
+  const { speak, speaking, supported: ttsSupported } = speech;
   const wakeLock = useWakeLock();
 
   const [stepIndex, setStepIndex] = useState(0);
   const [completed, setCompleted] = useState<Set<string>>(new Set());
   const [readAloud, setReadAloud] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
   const [ingredientsOpen, setIngredientsOpen] = useState(false);
   const [voiceHelpOpen, setVoiceHelpOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
@@ -137,7 +142,16 @@ export function CookingModePage() {
     }
     const ok = await wakeLock.request();
     if (ok) toastSuccess('الشاشة بتظل مفتوحة', 'حتى لو تأخرت يدك عن الجوال.');
-    else toastWarning('ما قدرنا نفعّل إبقاء الشاشة', 'تقدر تعدّل إعدادات الشاشة من جوالك.');
+    else if (wakeLock.status === 'unsupported') {
+      toastWarning('متصفحك ما يدعم إبقاء الشاشة مفتوحة', 'تقدر تمنع القفل من إعدادات شاشة الجوال.');
+    } else {
+      toastWarning('ما قدرنا نفعّل إبقاء الشاشة', 'جرّب مرة ثانية، أو عدّل إعدادات الشاشة من جوالك.');
+    }
+  };
+
+  const toggleReadAloud = () => {
+    if (readAloud) speech.stop();
+    setReadAloud(!readAloud);
   };
 
   const handleVoiceAction = (action: VoiceAction) => {
@@ -155,8 +169,10 @@ export function CookingModePage() {
         break;
       case 'stop-timer':
         if (activeStepTimer) {
-          activeStepTimer.status === 'running' ? pause(activeStepTimer.id) : start(activeStepTimer.id);
-          toastInfo(activeStepTimer.status === 'running' ? 'تم إيقاف المؤقت' : 'تم تشغيل المؤقت');
+          const running = activeStepTimer.status === 'running';
+          if (running) pause(activeStepTimer.id);
+          else start(activeStepTimer.id);
+          toastInfo(running ? 'تم إيقاف المؤقت' : 'تم تشغيل المؤقت');
         } else {
           toastInfo('ما فيه مؤقت شغّال لهذه الخطوة');
         }
@@ -191,12 +207,19 @@ export function CookingModePage() {
   });
 
   const toggleListening = () => {
-    if (recognition.listening) {
+    if (recognition.listening || recognition.starting) {
       recognition.stop();
       return;
     }
     if (!recognition.supported) {
       toastWarning('التعرف على الصوت غير مدعوم', 'استخدم أزرار التحكم، وكل شي يشتغل عادي.');
+      return;
+    }
+    if (recognition.permission === 'denied') {
+      toastWarning(
+        'الميكروفون مرفوض',
+        'افتح إعدادات الموقع في المتصفح واسمح بالميكروفون، ثم جرّب مرة ثانية.',
+      );
       return;
     }
     recognition.start();
@@ -205,6 +228,16 @@ export function CookingModePage() {
   useEffect(() => {
     if (recognition.error) toastWarning('تعذّر الاستماع', recognition.error);
   }, [recognition.error]);
+
+  const closeCooking = () => {
+    // Leaving the cooking screen must silence every session immediately, even
+    // before the route unmounts.
+    recognition.abort();
+    speech.stop();
+    stopAllAudio();
+    void wakeLock.release();
+    navigate(`/recipes/${recipe?.id ?? ''}`);
+  };
 
   const finishCooking = async (saveJournal: boolean) => {
     if (!recipe) return;
@@ -224,7 +257,11 @@ export function CookingModePage() {
         toastSuccess('انحفظت تجربتك في دفتر الطبخ', 'تقدر ترجع لها في أي وقت.');
       }
       await clearProgress(recipe.id);
-      if (readAloud) stopSpeaking();
+      // Stop dictation, speech, wake lock and any ringing timer before leaving.
+      recognition.abort();
+      speech.stop();
+      stopAllAudio();
+      void wakeLock.release();
       toastSuccess('بالعافية! خلصت الطبخ', 'لا تنسى تشارك الطبق مع العائلة.');
       navigate(`/recipes/${recipe.id}`);
     } catch {
@@ -266,7 +303,7 @@ export function CookingModePage() {
         <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-3 py-2.5 sm:px-6">
           <button
             type="button"
-            onClick={() => navigate(`/recipes/${recipe.id}`)}
+            onClick={closeCooking}
             className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-ink transition hover:bg-peach/60 dark:hover:bg-elevated"
             aria-label="إغلاق وضع الطبخ"
           >
@@ -281,7 +318,7 @@ export function CookingModePage() {
           </div>
           <button
             type="button"
-            onClick={() => setReadAloud((value) => !value)}
+            onClick={toggleReadAloud}
             className={cn(
               'grid h-10 w-10 place-items-center rounded-2xl transition',
               readAloud ? 'bg-peach text-brand dark:bg-elevated' : 'text-muted hover:bg-peach/60 dark:hover:bg-elevated',
@@ -296,13 +333,31 @@ export function CookingModePage() {
             onClick={toggleListening}
             className={cn(
               'relative grid h-10 w-10 place-items-center rounded-2xl transition',
-              recognition.listening ? 'bg-[#B3413A] text-white' : 'text-muted hover:bg-peach/60 dark:hover:bg-elevated',
+              recognition.listening
+                ? 'bg-[#B3413A] text-white'
+                : recognition.starting
+                  ? 'bg-peach text-brand dark:bg-elevated'
+                  : 'text-muted hover:bg-peach/60 dark:hover:bg-elevated',
             )}
-            aria-label={recognition.listening ? 'إيقاف الاستماع' : 'تشغيل المساعد الصوتي'}
-            aria-pressed={recognition.listening}
+            aria-label={
+              recognition.listening
+                ? 'إيقاف الاستماع'
+                : recognition.starting
+                  ? 'جاري تشغيل الميكروفون'
+                  : 'تشغيل المساعد الصوتي'
+            }
+            aria-pressed={recognition.listening || recognition.starting}
           >
-            {recognition.listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-            {recognition.listening && <span className="absolute inset-0 animate-ping rounded-2xl border-2 border-[#B3413A]/50" />}
+            {recognition.starting ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : recognition.listening ? (
+              <MicOff className="h-5 w-5" />
+            ) : (
+              <Mic className="h-5 w-5" />
+            )}
+            {recognition.listening && (
+              <span className="absolute inset-0 animate-ping rounded-2xl border-2 border-[#B3413A]/50" />
+            )}
           </button>
           <button
             type="button"
@@ -313,6 +368,27 @@ export function CookingModePage() {
           </button>
         </div>
         <ProgressBar value={percent} className="h-1 rounded-none" label="تقدم خطوات الطبخ" />
+        {(recognition.listening || recognition.starting) && (
+          <div
+            className="mx-auto flex w-full max-w-5xl items-start gap-2 px-3 pb-2 pt-1.5 text-xs sm:px-6"
+            aria-live="polite"
+          >
+            <span className="relative mt-1 flex h-2 w-2 shrink-0" aria-hidden>
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#B3413A] opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#B3413A]" />
+            </span>
+            <p className="min-w-0 leading-relaxed text-muted">
+              <span className="font-bold text-ink">
+                {recognition.starting ? 'جاري تشغيل الميكروفون…' : 'يسمعك الآن…'}
+              </span>{' '}
+              {recognition.interim ? (
+                <span className="text-ink">سمعت: {recognition.interim}</span>
+              ) : (
+                'قل: الخطوة التالية، ابدأ المؤقت، أو المقادير.'
+              )}
+            </p>
+          </div>
+        )}
       </header>
 
       <div className="mx-auto grid w-full max-w-5xl gap-4 px-3 pb-28 pt-4 sm:px-6 lg:grid-cols-[1fr_280px] lg:pb-8">
@@ -377,11 +453,22 @@ export function CookingModePage() {
                 )}
                 <Button
                   variant="secondary"
-                  onClick={() => speak(step.text)}
+                  onClick={() => {
+                    if (speech.status === 'speaking' || speech.status === 'paused') speech.stop();
+                    else speak(step.text);
+                  }}
                   disabled={!ttsSupported}
                   icon={speaking ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                 >
                   {speaking ? 'إيقاف القراءة' : 'اقرأ الخطوة'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setReaderOpen(true)}
+                  disabled={!ttsSupported}
+                  icon={<Volume2 className="h-4 w-4" />}
+                >
+                  قارئ الخطوة
                 </Button>
                 <Button
                   variant="secondary"
@@ -458,14 +545,41 @@ export function CookingModePage() {
               <button
                 type="button"
                 onClick={() => void toggleWakeLock()}
+                disabled={!wakeLock.supported || wakeLock.status === 'requesting'}
                 className={cn(
-                  'flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition',
-                  wakeLock.active ? 'border-[#9DB98E] bg-[#EEF4E8] text-[#48603A] dark:border-[#4d6642] dark:bg-[#2a3424] dark:text-[#C4D9B4]' : 'border-line hover:border-caramel',
+                  'flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition disabled:pointer-events-none disabled:opacity-60',
+                  wakeLock.active
+                    ? 'border-[#9DB98E] bg-[#EEF4E8] text-[#48603A] dark:border-[#4d6642] dark:bg-[#2a3424] dark:text-[#C4D9B4]'
+                    : 'border-line hover:border-caramel',
                 )}
+                aria-pressed={wakeLock.active}
               >
-                <span>{wakeLock.active ? 'الشاشة مفتوحة' : 'خلّ الشاشة مفتوحة'}</span>
-                <Sun className="h-4 w-4" />
+                <span>
+                  {wakeLock.status === 'requesting'
+                    ? 'جاري تفعيل الشاشة…'
+                    : wakeLock.active
+                      ? 'الشاشة مفتوحة'
+                      : wakeLock.supported
+                        ? 'خلّ الشاشة مفتوحة'
+                        : 'إبقاء الشاشة غير مدعوم'}
+                </span>
+                {wakeLock.status === 'requesting' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sun className="h-4 w-4" />
+                )}
               </button>
+              {!wakeLock.supported && (
+                <p className="rounded-lg bg-peach/50 px-2 py-1 text-[0.68rem] leading-relaxed text-muted dark:bg-elevated">
+                  متصفحك ما يدعم إبقاء الشاشة مفتوحة. تقدر تمنع القفل من إعدادات الشاشة أو تخلي الجهاز على
+                  الشاحن.
+                </p>
+              )}
+              {wakeLock.supported && wakeLock.error && (
+                <p className="rounded-lg bg-danger/10 px-2 py-1 text-[0.68rem] leading-relaxed text-danger" role="alert">
+                  {wakeLock.error}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => setIngredientsOpen(true)}
@@ -473,6 +587,17 @@ export function CookingModePage() {
               >
                 <span>عرض المقادير ({recipe.ingredients.length})</span>
                 <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopAllAudio();
+                  toastInfo('تم إسكات الأصوات', 'تقدر تشغّل المؤقتات من جديد.');
+                }}
+                className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2.5 text-sm font-semibold transition hover:border-caramel"
+              >
+                <span>إسكات كل الأصوات</span>
+                <VolumeX className="h-4 w-4" />
               </button>
               <Link
                 to={`/recipes/${recipe.id}`}
@@ -535,14 +660,47 @@ export function CookingModePage() {
             onClick={toggleListening}
             className={cn(
               'grid h-12 w-12 shrink-0 place-items-center rounded-2xl border transition',
-              recognition.listening ? 'border-[#B3413A] bg-[#B3413A] text-white' : 'border-line text-ink',
+              recognition.listening
+                ? 'border-[#B3413A] bg-[#B3413A] text-white'
+                : recognition.starting
+                  ? 'border-caramel bg-peach text-brand dark:bg-elevated'
+                  : 'border-line text-ink',
             )}
-            aria-label="المساعد الصوتي"
+            aria-label={recognition.listening ? 'إيقاف المساعد الصوتي' : 'المساعد الصوتي'}
+            aria-pressed={recognition.listening || recognition.starting}
           >
-            {recognition.listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            {recognition.starting ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : recognition.listening ? (
+              <MicOff className="h-5 w-5" />
+            ) : (
+              <Mic className="h-5 w-5" />
+            )}
           </button>
         </div>
       </div>
+
+      {/* Step reader */}
+      <Dialog
+        open={readerOpen}
+        onClose={() => {
+          speech.stop();
+          setReaderOpen(false);
+        }}
+        title={`قارئ الخطوة ${stepIndex + 1}`}
+        description="تحكم كامل في القراءة الصوتية: تشغيل، إيقاف مؤقت، متابعة، إيقاف فوري، السرعة والصوت."
+        size="md"
+      >
+        <SpeechPanel
+          controller={speech}
+          text={[step.text, step.tip].filter(Boolean).join('. ')}
+          title={`الخطوة ${stepIndex + 1}`}
+          onClose={() => {
+            speech.stop();
+            setReaderOpen(false);
+          }}
+        />
+      </Dialog>
 
       {/* Ingredients dialog */}
       <Dialog open={ingredientsOpen} onClose={() => setIngredientsOpen(false)} title="مقادير الوصفة" description={`${recipe.servings} أفراد · ${recipe.ingredients.length} مكوّن`} size="md">

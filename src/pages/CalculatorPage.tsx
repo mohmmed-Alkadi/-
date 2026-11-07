@@ -19,8 +19,16 @@ import { EmptyState } from '@/components/ui/Feedback';
 import { Field, NumberInput, Select, TextInput } from '@/components/ui/Form';
 import { Tabs } from '@/components/ui/Tabs';
 import { formatQuantity, normalizeArabic, parseNumericInput } from '@/utils/arabic';
-import { getDensity, UNITS, type UnitKey } from '@/utils/units';
-import { convertUnits } from '@/utils/units';
+import {
+  convertUnits,
+  DENSITY_SUGGESTIONS,
+  findIngredientDensities,
+  getDensity,
+  UNITS,
+  type IngredientForm,
+  type UnitKey,
+} from '@/utils/units';
+import { fuzzyIncludes } from '@/utils/search';
 import { cn } from '@/utils/helpers';
 
 const UNIT_GROUPS: { label: string; units: UnitKey[] }[] = [
@@ -30,7 +38,12 @@ const UNIT_GROUPS: { label: string; units: UnitKey[] }[] = [
   { label: 'بدون كمية', units: ['taste'] },
 ];
 
-const DENSITY_SUGGESTIONS = ['دقيق', 'سكر', 'زبدة', 'حليب', 'أرز', 'كاكاو', 'عسل', 'ماء'];
+const FORM_LABELS: Record<IngredientForm, string> = {
+  ground: 'مطحون',
+  whole: 'حب / صحيح',
+  liquid: 'سائل',
+  other: 'عادي',
+};
 
 const QUICK_CONVERSIONS: { label: string; amount: number; from: UnitKey; to: UnitKey; ingredient?: string }[] = [
   { label: 'كوب ← مل', amount: 1, from: 'cup', to: 'ml' },
@@ -39,7 +52,12 @@ const QUICK_CONVERSIONS: { label: string; amount: number; from: UnitKey; to: Uni
   { label: 'كجم ← جرام', amount: 1, from: 'kg', to: 'g' },
   { label: 'كوب دقيق ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'دقيق' },
   { label: 'كوب سكر ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'سكر' },
+  { label: 'كوب أرز ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'أرز' },
   { label: 'كوب زبدة ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'زبدة' },
+  { label: 'كوب حليب ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'حليب' },
+  { label: 'كوب عسل ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'عسل' },
+  { label: 'كوب زيت ← جرام', amount: 1, from: 'cup', to: 'g', ingredient: 'زيت' },
+  { label: 'ملعقة صغيرة كمون ← جرام', amount: 1, from: 'tsp', to: 'g', ingredient: 'كمون مطحون' },
   { label: '٢٥٠ جم ← كوب', amount: 250, from: 'g', to: 'cup', ingredient: 'دقيق' },
 ];
 
@@ -62,11 +80,12 @@ function unitOptions() {
 function filterSubstitutions(query: string) {
   const q = normalizeArabic(query);
   if (!q) return substitutions;
+  const words = q.split(' ').filter(Boolean);
   return substitutions.filter((sub) => {
     const text = normalizeArabic(
       [sub.ingredient, ...sub.keywords, ...sub.alternatives.map((alt) => `${alt.name} ${alt.bestFor}`)].join(' '),
     );
-    return text.includes(q);
+    return words.every((word) => fuzzyIncludes(text, word));
   });
 }
 
@@ -102,6 +121,16 @@ export function CalculatorPage() {
   }, [numericAmount, from, to, ingredient]);
 
   const density = useMemo(() => getDensity(ingredient), [ingredient]);
+  const ingredientMatches = useMemo(
+    () => (ingredient.trim() ? findIngredientDensities(ingredient, 6) : []),
+    [ingredient],
+  );
+  const hasMultipleForms = useMemo(() => {
+    const forms = new Set(
+      ingredientMatches.filter((match) => match.score >= 45).map((match) => match.ingredient.form),
+    );
+    return forms.has('ground') && forms.has('whole');
+  }, [ingredientMatches]);
   const fromDef = UNITS[from];
   const toDef = UNITS[to];
 
@@ -210,7 +239,7 @@ export function CalculatorPage() {
               <Field
                 label="اسم المكوّن (للتحويل بين الحجم والوزن)"
                 htmlFor="calc-ingredient"
-                hint="مثال: دقيق، سكر، زبدة، أرز. الكثافات المستخدمة تقديرية."
+                hint="مثال: دقيق، سكر، كمون مطحون، كمون حب. الكثافات المستخدمة تقديرية وقد تختلف حسب الطحن والرص."
               >
                 <TextInput
                   id="calc-ingredient"
@@ -219,6 +248,34 @@ export function CalculatorPage() {
                   placeholder="اختياري — اكتب اسم المكوّن"
                 />
               </Field>
+
+              {ingredientMatches.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[0.7rem] font-bold text-muted">مطابقات المكوّن:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ingredientMatches.map((match) => (
+                      <button
+                        key={match.ingredient.id}
+                        type="button"
+                        className="chip min-h-8 px-2.5 py-1 text-xs"
+                        data-active={normalizeArabic(ingredient) === normalizeArabic(match.ingredient.label)}
+                        onClick={() => setIngredient(match.ingredient.label)}
+                      >
+                        {match.ingredient.label}
+                        <span className="ms-1 text-[0.62rem] font-medium text-muted">
+                          {FORM_LABELS[match.ingredient.form]}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {hasMultipleForms && (
+                    <p className="flex items-start gap-1 rounded-lg bg-[#FBF3D9] px-2 py-1 text-[0.7rem] leading-relaxed text-[#7A5A24] dark:bg-[#3B3221] dark:text-[#E7C98C]">
+                      <Info className="mt-0.5 h-3 w-3 shrink-0" />
+                      في أكثر من شكل (مطحون/حب). اختر الشكل الصحيح لأن الوزن يختلف.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-1.5">
                 {DENSITY_SUGGESTIONS.map((item) => (
@@ -258,10 +315,26 @@ export function CalculatorPage() {
                         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {conversion.note}
                       </p>
                     )}
-                    {density && (
-                      <p className="mt-2 text-[0.7rem] text-muted">
-                        كثافة {density.label}: {density.gramsPerCup} جم لكل كوب (٢٤٠ مل).
+                    {conversion.range && (
+                      <p className="mt-2 rounded-xl bg-white/60 px-2 py-1.5 text-[0.72rem] font-semibold text-[#48603A] dark:bg-[#2b2520]/60 dark:text-[#C4D9B4]">
+                        النطاق التقديري: {formatQuantity(Number(conversion.range.min.toFixed(2)))} –{' '}
+                        {formatQuantity(Number(conversion.range.max.toFixed(2)))} {UNITS[conversion.range.unit].label}
                       </p>
+                    )}
+                    {density && (
+                      <div className="mt-2 space-y-0.5 text-[0.7rem] text-muted">
+                        <p>
+                          كثافة {density.label}: {density.gramsPerCup} جم لكل كوب (٢٤٠ مل)
+                          {density.minGramsPerCup !== undefined && density.maxGramsPerCup !== undefined
+                            ? ` — النطاق ${density.minGramsPerCup}–${density.maxGramsPerCup} جم`
+                            : ''}
+                          {density.approximate ? ' · تقديري' : ' · مرجعي'}
+                        </p>
+                        <p>
+                          الشكل: {FORM_LABELS[density.form]}. القيمة تتأثر بالرص والطحن وحجم الكوب، والوزن
+                          بالميزان أدق.
+                        </p>
+                      </div>
                     )}
                   </>
                 ) : (

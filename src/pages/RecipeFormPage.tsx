@@ -12,7 +12,7 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import type { CategoryId, Difficulty, Ingredient, Recipe, RecipeStep } from '@/types';
+import type { CategoryId, Difficulty, Ingredient, Recipe, RecipeStep, RecipeVideo as RecipeVideoType } from '@/types';
 import { useRecipe } from '@/hooks/useLibrary';
 import { useDocumentTitle } from '@/hooks/useEnvironment';
 import { CATEGORIES, CUISINES, DIETARY_TAGS, DIFFICULTY_LABELS, OCCASIONS } from '@/data/categories';
@@ -21,10 +21,13 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, NumberInput, Select, TextArea, TextInput } from '@/components/ui/Form';
 import { ImageWithFallback, EmptyState } from '@/components/ui/Feedback';
+import { DictationButton } from '@/components/voice/DictationButton';
+import { RecipeVideo } from '@/components/recipe/RecipeVideo';
 import { createRecipe, saveRecipe } from '@/services/repository';
 import { toastError, toastSuccess } from '@/store/feedbackStore';
 import { resizeImageFile } from '@/utils/image';
 import { parseNumericInput } from '@/utils/arabic';
+import { parseVideoUrl } from '@/utils/video';
 import { cn, nowIso, uid } from '@/utils/helpers';
 import type { RecipeSource } from '@/types';
 
@@ -47,6 +50,31 @@ interface StepDraft {
 
 const BLANK_INGREDIENT = (): IngredientDraft => ({ id: uid('ing'), name: '', amount: '', unit: '', note: '', optional: false, group: '' });
 const BLANK_STEP = (): StepDraft => ({ id: uid('step'), text: '', timerMinutes: '', tip: '' });
+
+function StepTextArea({
+  value,
+  index,
+  onChange,
+}: {
+  value: string;
+  index: number;
+  onChange: (text: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  return (
+    <>
+      <TextArea
+        ref={ref}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        rows={2}
+        placeholder="اكتب الخطوة بوضوح…"
+        aria-label={`نص الخطوة ${index + 1}`}
+      />
+      <DictationButton value={value} onChange={onChange} targetRef={ref} compact />
+    </>
+  );
+}
 
 export function RecipeFormPage() {
   const { id } = useParams();
@@ -73,6 +101,9 @@ export function RecipeFormPage() {
   const [sourceName, setSourceName] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [sourceNote, setSourceNote] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [videoTitle, setVideoTitle] = useState('');
+  const [videoError, setVideoError] = useState<string | null>(null);
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([BLANK_INGREDIENT()]);
   const [steps, setSteps] = useState<StepDraft[]>([BLANK_STEP()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -81,6 +112,9 @@ export function RecipeFormPage() {
   const [uploading, setUploading] = useState(false);
   const loadedRef = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const tipsRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!isEditing || !recipe || loadedRef.current) return;
@@ -103,6 +137,8 @@ export function RecipeFormPage() {
     setSourceName(recipe.source?.name ?? '');
     setSourceUrl(recipe.source?.url ?? '');
     setSourceNote(recipe.source?.note ?? '');
+    setVideoUrl(recipe.video?.url ?? '');
+    setVideoTitle(recipe.video?.title ?? '');
     setIngredients(
       recipe.ingredients.map((ingredient) => ({
         id: ingredient.id,
@@ -222,12 +258,17 @@ export function RecipeFormPage() {
 
     if (!ingredients.some((item) => item.name.trim())) next.ingredients = 'أضف مكوّناً واحداً على الأقل.';
     if (!steps.some((item) => item.text.trim())) next.steps = 'أضف خطوة طبخ واحدة على الأقل.';
+
+    if (videoUrl.trim()) {
+      const parsed = parseVideoUrl(videoUrl, videoTitle);
+      if (!parsed.ok) next.video = parsed.error;
+    }
+    setVideoError(next.video ?? null);
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {    event.preventDefault();
     if (!validate()) {
       toastError('راجع الحقول الناقصة', 'فيه بيانات أساسية لازم تكملها قبل الحفظ.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -261,6 +302,12 @@ export function RecipeFormPage() {
         ? { name: sourceName.trim(), url: sourceUrl.trim() || undefined, note: sourceNote.trim() || undefined }
         : undefined;
 
+      let video: RecipeVideoType | undefined;
+      if (videoUrl.trim()) {
+        const parsed = parseVideoUrl(videoUrl, videoTitle);
+        if (parsed.ok) video = parsed.video;
+      }
+
       const payload = {
         title: title.trim(),
         description: description.trim(),
@@ -273,6 +320,7 @@ export function RecipeFormPage() {
         difficulty,
         ingredients: cleanIngredients,
         steps: cleanSteps,
+        video,
         equipment: equipment.split('\n').map((line) => line.trim()).filter(Boolean),
         tips: tips.split('\n').map((line) => line.trim()).filter(Boolean),
         occasions,
@@ -308,6 +356,8 @@ export function RecipeFormPage() {
     }
   };
 
+  const videoPreview = videoUrl.trim() ? parseVideoUrl(videoUrl, videoTitle) : null;
+
   return (
     <div className="page-container max-w-4xl">
       <div className="mb-5 flex items-center justify-between gap-2">
@@ -336,15 +386,18 @@ export function RecipeFormPage() {
           <div className="grid gap-4">
             <Field label="اسم الوصفة" htmlFor="recipe-title" required error={errors.title}>
               <TextInput
+                ref={titleRef}
                 id="recipe-title"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="مثلاً: كبسة الدجاج على طريقتنا"
                 invalid={Boolean(errors.title)}
               />
+              <DictationButton value={title} onChange={setTitle} targetRef={titleRef} />
             </Field>
             <Field label="وصف قصير" htmlFor="recipe-description" required error={errors.description} hint="جملة أو جملتين تعرّف بالطبق وطعمه.">
               <TextArea
+                ref={descriptionRef}
                 id="recipe-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
@@ -352,6 +405,7 @@ export function RecipeFormPage() {
                 placeholder="طبق دافئ فيه…"
                 invalid={Boolean(errors.description)}
               />
+              <DictationButton value={description} onChange={setDescription} targetRef={descriptionRef} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="النوع" htmlFor="recipe-category">
@@ -453,6 +507,68 @@ export function RecipeFormPage() {
                 aria-label="رفع صورة الوصفة"
               />
             </div>
+          </div>
+        </section>
+
+        <section className="surface-card p-5 sm:p-6">
+          <h2 className="mb-1 font-display text-lg font-bold">فيديو الوصفة (اختياري)</h2>
+          <p className="mb-4 text-xs leading-relaxed text-muted">
+            الصق رابط يوتيوب، أو رابط فيديو مباشر ينتهي بـ mp4/webm. ما نشغّل أي فيديو تلقائياً، والوصفات القديمة
+            تبقى بدون فيديو.
+          </p>
+          <div className="grid gap-4">
+            <Field
+              label="رابط الفيديو"
+              htmlFor="recipe-video-url"
+              error={videoError ?? errors.video}
+              hint="مقبول: youtube.com/watch?v=… أو youtu.be/… أو رابط https مباشر لملف فيديو."
+            >
+              <TextInput
+                id="recipe-video-url"
+                value={videoUrl}
+                onChange={(event) => {
+                  setVideoUrl(event.target.value);
+                  if (videoError) setVideoError(null);
+                }}
+                placeholder="https://www.youtube.com/watch?v=…"
+                dir="ltr"
+                invalid={Boolean(videoError || errors.video)}
+                onBlur={() => {
+                  if (!videoUrl.trim()) {
+                    setVideoError(null);
+                    return;
+                  }
+                  const parsed = parseVideoUrl(videoUrl, videoTitle);
+                  setVideoError(parsed.ok ? null : parsed.error);
+                }}
+              />
+            </Field>
+            <Field label="عنوان الفيديو (اختياري)" htmlFor="recipe-video-title" hint="يظهر فوق مشغل الفيديو.">
+              <TextInput
+                id="recipe-video-title"
+                value={videoTitle}
+                onChange={(event) => setVideoTitle(event.target.value)}
+                placeholder="طريقة عمل الوصفة خطوة بخطوة"
+              />
+            </Field>
+            {videoPreview?.ok && (
+              <RecipeVideo video={videoPreview.video} title={title.trim() || 'الوصفة'} />
+            )}
+            {videoUrl.trim() && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setVideoUrl('');
+                  setVideoTitle('');
+                  setVideoError(null);
+                }}
+                icon={<X className="h-4 w-4" />}
+              >
+                إزالة الفيديو
+              </Button>
+            )}
           </div>
         </section>
 
@@ -596,12 +712,10 @@ export function RecipeFormPage() {
                     {index + 1}
                   </span>
                   <div className="min-w-0 flex-1 space-y-2">
-                    <TextArea
+                    <StepTextArea
                       value={step.text}
-                      onChange={(event) => updateStep(index, { text: event.target.value })}
-                      rows={2}
-                      placeholder="اكتب الخطوة بوضوح…"
-                      aria-label={`نص الخطوة ${index + 1}`}
+                      index={index}
+                      onChange={(text) => updateStep(index, { text })}
                     />
                     <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
                       <div className="space-y-1">
@@ -670,7 +784,8 @@ export function RecipeFormPage() {
               <TextArea id="equipment" value={equipment} onChange={(event) => setEquipment(event.target.value)} rows={2} placeholder="قدر واسع&#10;صينية فرن" />
             </Field>
             <Field label="نصائح مهمة" htmlFor="tips" hint="كل نصيحة في سطر منفصل.">
-              <TextArea id="tips" value={tips} onChange={(event) => setTips(event.target.value)} rows={3} placeholder="لا تفتح الفرن قبل ٢٥ دقيقة…" />
+              <TextArea ref={tipsRef} id="tips" value={tips} onChange={(event) => setTips(event.target.value)} rows={3} placeholder="لا تفتح الفرن قبل ٢٥ دقيقة…" />
+              <DictationButton value={tips} onChange={setTips} targetRef={tipsRef} compact />
             </Field>
             <Field label="وسوم" htmlFor="tags" hint="افصل بينها بفاصلة، مثل: رمضان، عزيمة، سريع.">
               <TextInput id="tags" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="رمضان، عزيمة، سريع" />

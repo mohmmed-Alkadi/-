@@ -38,6 +38,20 @@ export interface RecipeSource {
   note?: string;
 }
 
+export type RecipeVideoProvider = 'youtube' | 'direct';
+
+/**
+ * Optional cooking video attached to a recipe. Old recipes simply have no
+ * `video` field, so no database migration is required.
+ */
+export interface RecipeVideo {
+  provider: RecipeVideoProvider;
+  /** Canonical, validated URL (never a `javascript:` or raw embed payload). */
+  url: string;
+  title?: string;
+  thumbnail?: string;
+}
+
 export interface Recipe {
   id: string;
   title: string;
@@ -51,6 +65,8 @@ export interface Recipe {
   difficulty: Difficulty;
   ingredients: Ingredient[];
   steps: RecipeStep[];
+  /** Optional cooking video; absent on all older recipes. */
+  video?: RecipeVideo;
   equipment: string[];
   tips: string[];
   occasions: string[];
@@ -169,6 +185,12 @@ export interface Preferences {
   recentlyViewed: string[];
   pantry: string[];
   onboarded: boolean;
+  /** BCP-47 language used by dictation and text-to-speech. */
+  speechLanguage: string;
+  /** Text-to-speech rate (0.5 – 1.5). */
+  speechRate: number;
+  /** Preferred `SpeechSynthesisVoice.name`; empty means best match for the language. */
+  speechVoice: string;
 }
 
 export interface PersistentTimer {
@@ -243,5 +265,7 @@ export interface SearchResult {
   title: string;
   subtitle: string;
   href: string;
+  /** Recipe thumbnail for result rows; absent for SOS and substitution results. */
+  image?: string;
   icon?: string;
 }

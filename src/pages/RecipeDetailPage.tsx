@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -29,6 +29,8 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, Select, TextArea, TextInput } from '@/components/ui/Form';
 import { ImageWithFallback, EmptyState } from '@/components/ui/Feedback';
+import { RecipeVideo } from '@/components/recipe/RecipeVideo';
+import { DictationButton } from '@/components/voice/DictationButton';
 import { ProgressBar, Stepper } from '@/components/ui/Stepper';
 import { StarRating } from '@/components/ui/StarRating';
 import { FavoriteButton } from '@/features/favorites/FavoriteButton';
@@ -87,6 +89,7 @@ export function RecipeDetailPage() {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [noteText, setNoteText] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [shoppingOpen, setShoppingOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [listChoice, setListChoice] = useState('');
@@ -634,6 +637,8 @@ export function RecipeDetailPage() {
               </div>
             )}
 
+            <RecipeVideo video={recipe.video} title={recipe.title} className="mt-4" />
+
             {(recipe.occasions.length > 0 || recipe.dietary.length > 0) && (
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {recipe.occasions.length > 0 && (
@@ -673,12 +678,14 @@ export function RecipeDetailPage() {
                 {note?.updatedAt && <span className="text-[0.68rem] text-muted">آخر تحديث {formatDateShort(note.updatedAt)}</span>}
               </div>
               <TextArea
+                ref={noteRef}
                 value={noteText}
                 onChange={(event) => setNoteText(event.target.value)}
                 placeholder="مثلاً: زدت السكر ملعقة، وخبزتها ٣٥ دقيقة بدل ٣٠…"
                 rows={3}
                 className="mt-3"
               />
+              <DictationButton value={noteText} onChange={setNoteText} targetRef={noteRef} compact className="mt-2" />
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={saveNote} loading={noteSaving} disabled={noteText === (note?.text ?? '')}>
                   احفظ الملاحظة

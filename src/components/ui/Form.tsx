@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/utils/helpers';
 
 interface FieldProps {
@@ -33,30 +33,38 @@ export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;
 }
 
-export function TextInput({ className, invalid, ...props }: TextInputProps) {
+export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
+  { className, invalid, ...props },
+  ref,
+) {
   return (
     <input
+      ref={ref}
       className={cn('field-base', invalid && 'border-danger focus:border-danger', className)}
       aria-invalid={invalid || undefined}
       {...props}
     />
   );
-}
+});
 
 export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   invalid?: boolean;
 }
 
-export function TextArea({ className, invalid, rows = 4, ...props }: TextAreaProps) {
+export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
+  { className, invalid, rows = 4, ...props },
+  ref,
+) {
   return (
     <textarea
+      ref={ref}
       rows={rows}
       className={cn('field-base resize-y leading-relaxed', invalid && 'border-danger', className)}
       aria-invalid={invalid || undefined}
       {...props}
     />
   );
-}
+});
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   invalid?: boolean;

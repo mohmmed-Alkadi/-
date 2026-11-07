@@ -4,7 +4,7 @@ import type { PersistentTimer, RecipeStep } from '@/types';
 import { nowIso, uid } from '@/utils/helpers';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useToastStore } from '@/store/feedbackStore';
-import { playChime, unlockAudio, vibrate } from '@/services/audio';
+import { playChime, stopAllAudio, unlockAudio, vibrate } from '@/services/audio';
 
 const STORAGE_KEY = 'fazat-timers-v1';
 
@@ -95,7 +95,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     (timer: PersistentTimer) => {
       if (completionLock.current.has(timer.id)) return;
       completionLock.current.add(timer.id);
-      if (soundEnabled) playChime();
+      if (soundEnabled) playChime(0.16, { essential: true });
       if (vibrationEnabled) vibrate([200, 100, 200]);
 
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
@@ -219,6 +219,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback((id: string) => {
     completionLock.current.delete(id);
+    stopAllAudio();
     setTimers((prev) =>
       prev.map((timer) =>
         timer.id === id
@@ -235,6 +236,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const complete = useCallback((id: string) => {
+    stopAllAudio();
     setTimers((prev) =>
       prev.map((timer) =>
         timer.id === id
@@ -268,6 +270,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   const remove = useCallback((id: string) => {
     completionLock.current.delete(id);
+    stopAllAudio();
     setTimers((prev) => prev.filter((timer) => timer.id !== id));
   }, []);
 

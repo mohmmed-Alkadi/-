@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { convertUnits, parseUnit, prettyConvert } from '@/utils/units';
+import {
+  convertUnits,
+  findIngredientDensities,
+  getDensity,
+  parseUnit,
+  prettyConvert,
+} from '@/utils/units';
 
 describe('unit conversion', () => {
   it('parses Arabic unit aliases', () => {
@@ -30,5 +36,58 @@ describe('unit conversion', () => {
   it('picks friendly large units', () => {
     expect(prettyConvert(1500, 'ml')).toMatchObject({ value: 1.5, unit: 'l' });
     expect(prettyConvert(1200, 'g')).toMatchObject({ value: 1.2, unit: 'kg' });
+  });
+
+  it('looks up spices, dry goods and liquids with Arabic aliases', () => {
+    expect(getDensity('كمون')?.id).toBe('cumin-ground');
+    expect(getDensity('طحين')?.id).toBe('flour');
+    expect(getDensity('رز')?.id).toBe('rice');
+    expect(getDensity('لبن')?.id).toBe('yogurt');
+    expect(getDensity('زيت زيتون')?.id).toBe('oil');
+    // Unrelated text must never borrow another ingredient's density.
+    expect(getDensity('مكوّن مجهول تماماً')).toBeNull();
+  });
+
+  it('distinguishes ground from whole spices', () => {
+    const whole = getDensity('كمون حب');
+    const ground = getDensity('كمون مطحون');
+    expect(whole?.form).toBe('whole');
+    expect(ground?.form).toBe('ground');
+    expect(whole?.id).not.toBe(ground?.id);
+
+    // The form hint must win even when the base word is shared.
+    const ranked = findIngredientDensities('فلفل أسود حب', 4);
+    expect(ranked[0].ingredient.id).toBe('black-pepper-whole');
+    expect(findIngredientDensities('قرفة عيدان', 4)[0].ingredient.id).toBe('cinnamon-sticks');
+  });
+
+  it('returns an approximate range for volume → weight instead of a single fake number', () => {
+    const cumin = convertUnits(1, 'tsp', 'g', 'كمون مطحون');
+    expect(cumin).not.toBeNull();
+    expect(cumin?.value).toBeCloseTo(2.08, 2);
+    expect(cumin?.approximate).toBe(true);
+    expect(cumin?.range?.unit).toBe('g');
+    expect(cumin!.range!.min).toBeLessThan(cumin!.value);
+    expect(cumin!.range!.max).toBeGreaterThan(cumin!.value);
+    expect(cumin?.note).toContain('تقديري');
+
+    const flour = convertUnits(250, 'g', 'cup', 'دقيق');
+    expect(flour?.value).toBeCloseTo(2.08, 2);
+    expect(flour?.range).toBeDefined();
+    expect(flour!.range!.min).toBeLessThan(flour!.value);
+    expect(flour!.range!.max).toBeGreaterThan(flour!.value);
+  });
+
+  it('refuses weight ↔ volume when no reliable density exists', () => {
+    expect(convertUnits(1, 'cup', 'g', 'سائل غامض')).toBeNull();
+    expect(convertUnits(1, 'cup', 'g')).toBeNull();
+    // Volume ↔ volume never needs a density.
+    expect(convertUnits(2, 'cup', 'ml')?.value).toBe(480);
+    expect(convertUnits(2, 'cup', 'ml', 'أي شيء')?.approximate).toBe(false);
+  });
+
+  it('keeps count units separate', () => {
+    expect(convertUnits(3, 'clove', 'piece')).toBeNull();
+    expect(convertUnits(3, 'tbsp', 'piece')).toBeNull();
   });
 });
