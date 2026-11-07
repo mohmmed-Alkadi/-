@@ -44,3 +44,10 @@
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# SPA fallback for React Router deep links and refreshes.
+# Kept here as well because Netlify processes netlify.toml reliably at deploy time.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
