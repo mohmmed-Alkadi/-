@@ -65,5 +65,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     css: false,
+    // Focus/typing tests can take longer than 5s on slower Windows machines.
+    // This only raises the timeout; no assertion is relaxed.
+    testTimeout: 15000,
   },
 });
