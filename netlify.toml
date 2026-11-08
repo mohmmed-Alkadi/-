@@ -45,6 +45,15 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# Missing hashed bundles must be a real 404, never the SPA HTML shell.
+# Returning index.html (text/html) for a .js request makes Safari show a white
+# screen with a module MIME-type error, and the /assets/* immutable header can
+# keep that bad response cached. Existing assets are served normally.
+[[redirects]]
+  from = "/assets/*"
+  to = "/404.html"
+  status = 404
+
 # SPA fallback for React Router deep links and refreshes.
 # Kept here as well because Netlify processes netlify.toml reliably at deploy time.
 [[redirects]]

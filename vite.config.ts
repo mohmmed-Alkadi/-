@@ -7,7 +7,12 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Never replace a running page's caches behind its back. A new worker
+      // waits until the user accepts the in-app update prompt (or fully closes
+      // the PWA), which prevents stale index.html + deleted chunk white screens.
+      registerType: 'prompt',
+      // Registration is handled by useRegisterSW in the app (update banner).
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png', 'images/*.jpg'],
       manifest: {
         name: "فزعة أخوك — مساعد الطبخ العائلي",
@@ -33,6 +38,12 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Explicit for clarity: a waiting worker only activates after the user
+        // presses "تحديث الآن" (updateServiceWorker sends SKIP_WAITING).
+        skipWaiting: false,
+        // Once the user approves, the new worker must take control of the open
+        // page so the workbox "controlling" listener reloads it cleanly.
+        clientsClaim: true,
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\//,

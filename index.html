@@ -15,6 +15,160 @@
   </head>
   <body>
     <div id="root"></div>
+
+    <!-- Shown only when the JavaScript bundle cannot start at all (for example
+         a stale PWA shell pointing at a chunk that a new deploy removed).
+         Inline styles keep it readable even when the CSS file failed too. -->
+    <div
+      id="boot-fallback"
+      hidden
+      dir="rtl"
+      role="alert"
+      style="display:none;position:fixed;inset:0;z-index:9999;overflow:auto;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px 20px;text-align:center;background:#FFF8EF;color:#3B2A1E;font-family:Tajawal,Cairo,system-ui,-apple-system,sans-serif"
+    >
+      <div style="font-size:44px" aria-hidden>&#127858;</div>
+      <h1 style="margin:0;font-size:24px;font-weight:800">تعذّر فتح التطبيق</h1>
+      <p style="margin:0;max-width:440px;line-height:1.8;color:#7A6352">
+        يمكن في نسخة قديمة معلّقة في الجوال. اضغط «إعادة المحاولة» — بنحدّث ملفات التطبيق المؤقتة فقط، ووصفاتك وملاحظاتك محفوظة ولن تُمس.
+      </p>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:6px">
+        <button
+          id="boot-retry"
+          type="button"
+          style="min-height:46px;padding:0 22px;border:0;border-radius:16px;background:#70452E;color:#FFF8EF;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer"
+        >
+          إعادة المحاولة
+        </button>
+        <a
+          id="boot-home"
+          href="/"
+          style="min-height:46px;display:inline-flex;align-items:center;justify-content:center;padding:0 22px;border-radius:16px;border:1px solid #E2D3C3;background:#FFFFFF;color:#3B2A1E;font-size:15px;font-weight:700;text-decoration:none"
+        >
+          العودة للرئيسية
+        </a>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        var fallback = document.getElementById('boot-fallback');
+        var root = document.getElementById('root');
+        var recovering = false;
+        if (!fallback || !root) return;
+
+        function showFallback() {
+          if (recovering) return;
+          if (root.childElementCount > 0) return;
+          fallback.hidden = false;
+          fallback.style.display = 'flex';
+        }
+
+        function hideFallback() {
+          fallback.hidden = true;
+          fallback.style.display = 'none';
+        }
+
+        function clearRecoverableState() {
+          var jobs = [];
+          try {
+            if ('serviceWorker' in navigator) {
+              jobs.push(
+                navigator.serviceWorker.getRegistrations().then(function (registrations) {
+                  return Promise.all(
+                    registrations.map(function (registration) {
+                      return registration.unregister();
+                    }),
+                  );
+                }),
+              );
+            }
+          } catch (error) {
+            // Service workers unavailable: nothing to unregister.
+          }
+          try {
+            if (window.caches && caches.keys) {
+              jobs.push(
+                caches.keys().then(function (keys) {
+                  return Promise.all(
+                    keys.map(function (key) {
+                      return caches.delete(key);
+                    }),
+                  );
+                }),
+              );
+            }
+          } catch (error) {
+            // CacheStorage unavailable: nothing to clear.
+          }
+          return Promise.all(jobs).catch(function () {});
+        }
+
+        function recover(goHome) {
+          if (recovering) return;
+          recovering = true;
+          fallback.setAttribute('aria-busy', 'true');
+          clearRecoverableState().then(function () {
+            if (goHome) {
+              window.location.replace('/');
+              return;
+            }
+            var url = new URL(window.location.href);
+            url.searchParams.set('recovered', String(Date.now()));
+            window.location.replace(url.toString());
+          });
+        }
+
+        var retry = document.getElementById('boot-retry');
+        var home = document.getElementById('boot-home');
+        if (retry) {
+          retry.addEventListener('click', function () {
+            recover(false);
+          });
+        }
+        if (home) {
+          home.addEventListener('click', function (event) {
+            event.preventDefault();
+            recover(true);
+          });
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (recovering) return;
+            var target = event.target;
+            // Resource errors (images, fonts, CSS) are not fatal: only a
+            // failed script means the app cannot boot.
+            if (target && target.tagName) {
+              if (target.tagName === 'SCRIPT') showFallback();
+              return;
+            }
+            if (root.childElementCount === 0) showFallback();
+          },
+          true,
+        );
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (root.childElementCount > 0) return;
+          var reason = event.reason;
+          var message = reason && (reason.message || String(reason));
+          if (!message || /module|chunk|import|script|loading/i.test(message)) {
+            showFallback();
+          }
+        });
+
+        if ('MutationObserver' in window) {
+          new MutationObserver(function () {
+            if (root.childElementCount > 0) hideFallback();
+          }).observe(root, { childList: true });
+        }
+
+        // No error event and still empty after a generous wait.
+        window.setTimeout(function () {
+          if (root.childElementCount === 0) showFallback();
+        }, 15000);
+      })();
+    </script>
   </body>
 </html>

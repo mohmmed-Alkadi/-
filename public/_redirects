@@ -1,2 +1,9 @@
-/*
-  /index.html  200
+# Missing hashed bundles must be a real 404, never the SPA HTML shell.
+# Serving index.html (text/html) for a .js request makes Safari show a white
+# screen with a module MIME-type error, and the /assets/* immutable header can
+# keep that bad response cached. Static files are still served normally; this
+# rule only catches paths that do not exist.
+/assets/*  /404.html  404
+
+# SPA fallback for React Router deep links.
+/*         /index.html  200

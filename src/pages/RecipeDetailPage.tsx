@@ -8,6 +8,7 @@ import {
   Copy,
   FileText,
   Flame,
+  Home,
   NotebookPen,
   Pencil,
   Play,
@@ -164,12 +165,20 @@ export function RecipeDetailPage() {
           title="ما لقينا هذه الوصفة"
           description="يمكن انحذفت أو الرابط قديم. تصفّح الوصفات واختر اللي يعجبك."
           action={
-            <Link
-              to="/recipes"
-              className="inline-flex h-11 items-center gap-2 rounded-2xl bg-brand px-5 text-sm font-bold text-[#fff8ef] dark:text-[#221a13]"
-            >
-              كل الوصفات
-            </Link>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link
+                to="/recipes"
+                className="inline-flex h-11 items-center gap-2 rounded-2xl bg-brand px-5 text-sm font-bold text-[#fff8ef] dark:text-[#221a13]"
+              >
+                كل الوصفات
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex h-11 items-center gap-2 rounded-2xl border border-line bg-surface px-5 text-sm font-bold text-ink transition hover:border-caramel"
+              >
+                <Home className="h-4 w-4" /> الرئيسية
+              </Link>
+            </div>
           }
         />
       </div>

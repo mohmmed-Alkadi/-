@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import type { PersistentTimer, RecipeStep } from '@/types';
 import { nowIso, uid } from '@/utils/helpers';
+import { safeStorage } from '@/utils/safeStorage';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useToastStore } from '@/store/feedbackStore';
 import { playChime, stopAllAudio, unlockAudio, vibrate } from '@/services/audio';
@@ -35,9 +36,8 @@ function remainingFor(timer: PersistentTimer, now = Date.now()): number {
 }
 
 function loadTimers(): PersistentTimer[] {
-  if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as PersistentTimer[];
     if (!Array.isArray(parsed)) return [];
@@ -73,11 +73,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   // Persist every change. Absolute target timestamps keep timers accurate across refreshes.
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(timers));
-    } catch {
-      // Storage may be full; timers still work in memory.
-    }
+    safeStorage.setItem(STORAGE_KEY, JSON.stringify(timers));
   }, [timers]);
 
   // Unlock audio on the first gesture, as browsers require.

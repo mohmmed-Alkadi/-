@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { safeStorage } from '@/utils/safeStorage';
 
 interface UiStore {
   searchOpen: boolean;
@@ -26,7 +27,7 @@ export const useUiStore = create<UiStore>()(
     }),
     {
       name: 'fazat-ui-v1',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeStorage),
       partialize: (state) => ({ activeShoppingListId: state.activeShoppingListId }),
     },
   ),

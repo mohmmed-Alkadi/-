@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Preferences, ThemePreference } from '@/types';
 import { unique } from '@/utils/helpers';
+import { safeStorage } from '@/utils/safeStorage';
 
 const DEFAULT_PREFERENCES: Preferences = {
   theme: 'system',
@@ -77,7 +78,7 @@ export const useSettingsStore = create<SettingsStore>()(
     {
       name: 'fazat-preferences-v1',
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeStorage),
       partialize: (state) => ({
         theme: state.theme,
         fontScale: state.fontScale,
